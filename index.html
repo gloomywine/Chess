@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>好友象棋</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 登录界面 -->
+    <div id="loginScreen" class="screen active">
+        <div class="login-container">
+            <h1>🏀 好友象棋</h1>
+            <p class="subtitle">和朋友来一局</p>
+            <div class="login-form">
+                <input type="text" id="nicknameInput" placeholder="输入你的昵称" maxlength="12">
+                <button id="loginBtn">进入棋室</button>
+            </div>
+            <div class="room-section">
+                <div class="room-tabs">
+                    <button class="tab-btn active" data-tab="create">创建房间</button>
+                    <button class="tab-btn" data-tab="join">加入房间</button>
+                </div>
+                <div class="tab-content active" id="createTab">
+                    <button id="createRoomBtn" class="action-btn">🏠 创建新房间</button>
+                    <p class="hint">创建后分享房间号给朋友</p>
+                </div>
+                <div class="tab-content" id="joinTab">
+                    <input type="text" id="roomIdInput" placeholder="输入房间号" maxlength="6">
+                    <button id="joinRoomBtn" class="action-btn">🚪 加入房间</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 等待界面对手未连接 -->
+    <div id="waitingScreen" class="screen">
+        <div class="waiting-container">
+            <h2>房间号</h2>
+            <div class="room-id-display" id="roomIdDisplay"></div>
+            <button id="copyRoomBtn" class="action-btn">📋 复制房间号分享给朋友</button>
+            <div class="waiting-animation">
+                <div class="spinner"></div>
+                <p>等待对手加入...</p>
+            </div>
+            <button id="cancelWaitBtn" class="secondary-btn">取消</button>
+        </div>
+    </div>
+
+    <!-- 游戏主界面 -->
+    <div id="gameScreen" class="screen">
+        <!-- 顶部信息栏 -->
+        <div class="game-header">
+            <div class="player-info opponent-info">
+                <span class="player-name" id="opponentName">等待对手...</span>
+                <span class="online-status offline" id="opponentStatus">● 离线</span>
+            </div>
+            <div class="game-status" id="gameStatus">红方先走</div>
+            <div class="player-info self-info">
+                <span class="player-name" id="selfName"></span>
+                <span class="online-status online" id="selfStatus">● 在线</span>
+            </div>
+        </div>
+
+        <!-- 吃掉的子显示(对手方) -->
+        <div class="captured-pieces" id="capturedByOpponent"></div>
+
+        <!-- 棋盘区域 -->
+        <div class="board-container">
+            <canvas id="chessBoard"></canvas>
+        </div>
+
+        <!-- 吃掉的子显示(自己方) -->
+        <div class="captured-pieces" id="capturedBySelf"></div>
+
+        <!-- 底部操作区 -->
+        <div class="game-footer">
+            <div class="footer-tabs">
+                <button class="footer-tab active" data-tab="chat">💬 聊天</button>
+                <button class="footer-tab" data-tab="emoji">😊 表情</button>
+                <button class="footer-tab" data-tab="actions">⚙️ 操作</button>
+            </div>
+            <div class="footer-content">
+                <!-- 聊天 -->
+                <div class="footer-panel active" id="chatPanel">
+                    <div class="chat-messages" id="chatMessages"></div>
+                    <div class="chat-input-area">
+                        <input type="text" id="chatInput" placeholder="说点什么..." maxlength="100">
+                        <button id="sendChatBtn">发送</button>
+                    </div>
+                </div>
+                <!-- 快捷表情 -->
+                <div class="footer-panel" id="emojiPanel">
+                    <div class="emoji-grid" id="emojiGrid"></div>
+                </div>
+                <!-- 操作 -->
+                <div class="footer-panel" id="actionsPanel">
+                    <div class="action-buttons">
+                        <button id="newGameBtn" class="action-btn">🔄 重新开始</button>
+                        <button id="undoBtn" class="action-btn">↩️ 悔棋请求</button>
+                        <button id="shareBtn" class="action-btn">📤 分享房间</button>
+                        <button id="leaveBtn" class="secondary-btn">🚪 离开房间</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 悔棋请求弹窗 -->
+    <div class="modal" id="undoModal">
+        <div class="modal-content">
+            <p>对手请求悔棋</p>
+            <div class="modal-buttons">
+                <button id="acceptUndoBtn" class="action-btn">同意</button>
+                <button id="rejectUndoBtn" class="secondary-btn">拒绝</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 游戏结束弹窗 -->
+    <div class="modal" id="gameOverModal">
+        <div class="modal-content">
+            <p id="gameOverText"></p>
+            <button id="closeGameOverBtn" class="action-btn">确定</button>
+        </div>
+    </div>
+
+    <script>
+// 轻量 WebSocket 垫片：兼容本服务器零依赖 WebSocket 协议（未使用 socket.io 专有功能）
+(function(){
+if(window.io&&typeof window.io==='function')return;
+window.io=function(){
+  const S={connect(){try{this.ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);this.ws.onopen=()=>{this.connected=true;Fl(['connect']);};this.ws.onclose=this.ws.onerror=()=>{this.connected=false;Fl(['disconnect']);};this.ws.onmessage=e=>{try{const p=JSON.parse(e.data);Fl([p.event,p.data]);}catch(_){}};}catch(_){Fl(['disconnect']);}},emit(ev,da){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify({event:ev,data:da||{}}));},on(ev,cb){(this._h=this._h||{})[ev]=cb;},close(){this.ws&&this.ws.close();}};
+  function Fl(a){const h=S._h||{};(h[a[0]]||function(){})(a[1]);(h['*']||function(){})();return S;}
+  return S;
+};
+})();
+</script>
+    <script src="chess.js"></script>
+    <script src="client.js"></script>
+</body>
+</html>
